@@ -9,8 +9,37 @@ import Usuario from  '../models/Usuario.js';
 import Notificacion from '../models/Notificacion.js';
 import path from 'path';
 import cloudinary from 'cloudinary';
+import authMiddleware from '../middleware/authMiddleware.js';
 
 const router = express.Router();
+
+
+// Verificar que la receta pertenezca al usuario autenticado
+const verificarPropietarioReceta = async (req, res, next) => {
+    try {
+        const recetaId = req.params.id || req.params.recetaId;
+        const receta = await Receta.findById(recetaId);
+
+        if (!receta) {
+            return res.status(404).json({ mensaje: 'Receta no encontrada.' });
+        }
+
+        if (receta.usuario.toString() !== req.usuario.id) {
+            return res.status(403).json({
+                mensaje: 'No tenés permiso para modificar esta receta.'
+            });
+        }
+
+        req.receta = receta;
+        next();
+
+    } catch (error) {
+        console.error('Error al verificar el propietario de la receta:', error);
+        res.status(500).json({
+            mensaje: 'Error al verificar los permisos de la receta.'
+        });
+    }
+};
 
 // Obtener todas las recetas
 router.get('/', async (req, res) => {
@@ -46,10 +75,10 @@ const upload = multer();
 
 
 // ruta para crear una nueva receta con imagen
-router.post('/', upload.none(), async (req, res) => {
+router.post('/', authMiddleware, upload.none(), async (req, res) => {
 
     try {
-        const { titulo, ingredientesCantidades, pasos, imagen, dificultad, categoria, tiempoPreparacion, ingredientes, usuario,imagenesPasos } = req.body;
+        const { titulo, ingredientesCantidades, pasos, imagen, dificultad, categoria, tiempoPreparacion, ingredientes, imagenesPasos } = req.body;
 
         //convertir los pasos que vienen como string en array real
         let pasosArray = [];
@@ -107,7 +136,7 @@ router.post('/', upload.none(), async (req, res) => {
             categoria,
             tiempoPreparacion,
             ingredientes,
-            usuario,
+            usuario: req.usuario.id,
             imagenesPasos: imagenesPasosArray,
         });
 
@@ -123,7 +152,7 @@ router.post('/', upload.none(), async (req, res) => {
 
 
 // Ruta para actualizar el título de una receta
-router.put('/:id/titulo', async (req, res) => {
+router.put('/:id/titulo', authMiddleware, verificarPropietarioReceta, async (req, res) => {
     const { id } = req.params;
     const { titulo } = req.body;
 
@@ -161,7 +190,7 @@ router.put('/:id/titulo', async (req, res) => {
 
 
 // Ruta para actualizar la cantidad de ingredientes de una receta
-router.put('/:id/ingredientesCantidades', async (req, res) => {
+router.put('/:id/ingredientesCantidades', authMiddleware, verificarPropietarioReceta, async (req, res) => {
     const { id } = req.params;
     const { ingredientesCantidades } = req.body;
 
@@ -233,7 +262,7 @@ router.put('/:id/ingredientesCantidades', async (req, res) => {
 
 
 // Ruta para actualizar los pasos de una receta
-router.put('/:id/pasos', async (req, res) => {
+router.put('/:id/pasos', authMiddleware, verificarPropietarioReceta, async (req, res) => {
     const { id } = req.params;
     const { pasos, imagenesPasos, imagenesAEliminar } = req.body;
 
@@ -341,19 +370,11 @@ router.put('/:id/pasos', async (req, res) => {
 
 
 // Ruta para eliminar una receta
-router.delete('/:recetaId', async (req, res) => {
+router.delete('/:recetaId', authMiddleware, verificarPropietarioReceta, async (req, res) => {
     const { recetaId } = req.params;
-    const { usuarioId } = req.body;
   
     try {
-        const receta = await Receta.findById(recetaId);
-        if (!receta) {
-          return res.status(404).json({ mensaje: 'Receta no encontrada.' });
-        }
-      
-        if (receta.usuario.toString() !== usuarioId) {
-          return res.status(403).json({ mensaje: 'No tienes permiso para eliminar esta receta.' });
-        }
+        const receta = req.receta;
       
         // Eliminar valoraciones asociadas a la receta
         await Valoracion.deleteMany({ receta: recetaId });
@@ -471,7 +492,7 @@ router.get('/random/:categoria', async (req, res) => {
 
 
 // Reemplazar imagen principal de una receta
-router.put('/:id/imagen', async (req, res) => {
+router.put('/:id/imagen', authMiddleware, verificarPropietarioReceta, async (req, res) => {
   try {
     const { nuevaImagen } = req.body;
 

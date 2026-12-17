@@ -12,6 +12,9 @@ import { randomBytes } from 'crypto';
 import cloudinary from 'cloudinary';
 
 import SibApiV3Sdk from 'sib-api-v3-sdk';
+import jwt from 'jsonwebtoken';
+import authMiddleware from '../middleware/authMiddleware.js';
+
 
 
 
@@ -102,20 +105,38 @@ router.post('/registrar', async (req, res) => {
 router.post('/login', async (req, res) => {
     try {
         const { nombre, contrasenia } = req.body;
-      
+
         // Buscar el usuario por nombre
         const usuario = await Usuario.findOne({ nombre });
-      
+
         if (!usuario) {
             return res.status(401).json({ mensaje: 'Credenciales inválidas' });
         }
-  
+
         // Comparar la contraseña proporcionada con la contraseña hasheada
         const isMatch = await bcrypt.compare(contrasenia, usuario.contrasenia);
+
         if (!isMatch) {
             return res.status(401).json({ mensaje: 'Credenciales inválidas' });
         }
-      
+
+        // Generar el token de autenticación
+        const token = jwt.sign(
+            { id: usuario._id },
+            process.env.JWT_SECRET,
+            { expiresIn: '1d' }
+        );
+
+        // Guardar el token en una cookie protegida
+        res.cookie('token', token, {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax',
+            maxAge: 24 * 60 * 60 * 1000,
+            path: '/'
+        });
+
+        // Devolver solamente los datos públicos del usuario
         res.status(200).json({
             mensaje: 'Usuario logueado exitosamente',
             usuario: {
@@ -125,18 +146,35 @@ router.post('/login', async (req, res) => {
                 imagenPerfil: usuario.imagenPerfil
             }
         });
+
     } catch (error) {
-      res.status(500).json({ mensaje: 'Error al loguear', error });
+        console.error('Error al loguear:', error);
+        res.status(500).json({ mensaje: 'Error al loguear' });
     }
 });
 
 
+// Cerrar sesión
+router.post('/logout', (req, res) => {
+    res.clearCookie('token', {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/'
+    });
+
+    res.status(200).json({
+        mensaje: 'Sesión cerrada correctamente.'
+    });
+});
+
+
 // Ruta para actualizar el perfil del usuario
-router.put('/actualizarPerfil/:id', async (req, res) => {
+router.put('/actualizarPerfil/:id', authMiddleware, async (req, res) => {
     try {
         //Asigna en la variable nombre y email los valores que vienen en el body de la request llamados nombre y email (el objeto).    
         const { nombre, email } = req.body;
-        const usuarioId = req.params.id;
+        const usuarioId = req.usuario.id;
 
         const nombreLimpio = typeof nombre === 'string' ? nombre.trim() : '';
         const emailLimpio = typeof email === 'string' ? email.trim() : '';
@@ -213,8 +251,11 @@ const upload = multer({ storage });
 
 
 // Ruta para subir imagen de perfil
-router.put('/imagen-perfil/:usuarioId', upload.single('imagenPerfil'), async (req, res) => {
-  try {
+router.put('/imagen-perfil/:usuarioId', authMiddleware, upload.single('imagenPerfil'), async (req, res) => {
+
+    const usuarioId = req.usuario.id;
+    
+    try {
 
       if (!req.file) {
           return res.status(400).json({ mensaje: 'No se ha enviado ningún archivo.' });
@@ -223,13 +264,13 @@ router.put('/imagen-perfil/:usuarioId', upload.single('imagenPerfil'), async (re
       // Subir la imagen a Cloudinary
       const resultado = await cloudinary.v2.uploader.upload(req.file.path, {
           folder: 'perfil',
-          public_id: `${req.params.usuarioId}-profile`,
+          public_id: `${usuarioId}-profile`,
           overwrite: true,
       });
 
       // Actualizar la URL de la imagen en la base de datos
       const usuario = await Usuario.findByIdAndUpdate(
-          req.params.usuarioId,
+          usuarioId,
           { imagenPerfil: resultado.secure_url },
           { new: true }
       );
@@ -253,17 +294,21 @@ router.put('/imagen-perfil/:usuarioId', upload.single('imagenPerfil'), async (re
 
 
 // Obtener recetas favoritas
-router.get('/:id/favoritos', async (req, res) => {
-  const { id } = req.params;
+router.get('/:id/favoritos', authMiddleware, async (req, res) => {
+    const usuarioId = req.usuario.id;
 
-  try {
-      const usuario = await Usuario.findById(id).populate('recetasFavoritas');
-      if (!usuario) return res.status(404).json({ mensaje: 'Usuario no encontrado' });
+    try {
+        const usuario = await Usuario.findById(usuarioId).populate('recetasFavoritas');
 
-      res.status(200).json(usuario.recetasFavoritas);
-  } catch (error) {
-      res.status(500).json({ mensaje: 'Error al obtener recetas favoritas' });
-  }
+        if (!usuario) {
+            return res.status(404).json({ mensaje: 'Usuario no encontrado' });
+        }
+
+        res.status(200).json(usuario.recetasFavoritas);
+
+    } catch (error) {
+        res.status(500).json({ mensaje: 'Error al obtener recetas favoritas' });
+    }
 });
 
 
@@ -276,39 +321,41 @@ const generarSlug = (texto) =>
 
 
 // Añadir una receta a favoritos
-router.post('/:id/favoritos', async (req, res) => {
-  const { id } = req.params;
-  const { recetaId } = req.body;
+router.post('/:id/favoritos', authMiddleware, async (req, res) => {
+    const usuarioId = req.usuario.id;
+    const { recetaId } = req.body;
 
     try {
-        const usuario = await Usuario.findById(id);
+        const usuario = await Usuario.findById(usuarioId);
         if (!usuario) return res.status(404).json({ mensaje: 'Usuario no encontrado' });
 
         if (!usuario.recetasFavoritas.includes(recetaId)) {
             usuario.recetasFavoritas.push(recetaId);
             await usuario.save();
 
-            
-
             // Buscar la receta para obtener datos (autor y título)
             const receta = await Receta.findById(recetaId);
+
             if (!receta) {
                 console.error("Receta no encontrada");
             } else {
                 // No notificar si el usuario agregó su propia receta a favoritos
                 if (receta.usuario.toString() !== usuario._id.toString()) {
                     // Obtener el nombre del usuario que agregó a favoritos
-                    const usuarioEmisor = await Usuario.findById(id).select('nombre');
+                    const usuarioEmisor = await Usuario.findById(usuarioId).select('nombre');
 
                     const slug = generarSlug(receta.titulo);
-    
+
                     // Crear la notificación para el autor de la receta
-                    const nuevaNotificacion = new Notificacion({
+                   const nuevaNotificacion = new Notificacion({
                         usuarioDestino: receta.usuario,
+                        usuarioEmisor: usuarioId,
+                        receta: receta._id,
                         mensaje: `@${usuarioEmisor.nombre} ha agregado a favoritos tu receta "${receta.titulo}"`,
-                        enlace:  `${process.env.FRONTEND_URL}/detalle-receta/${slug}/${receta._id}`,
+                        enlace: `${process.env.FRONTEND_URL}/detalle-receta/${slug}/${receta._id}`,
                         leida: false
                     });
+
                     await nuevaNotificacion.save();
                 }
             }
@@ -326,20 +373,49 @@ router.post('/:id/favoritos', async (req, res) => {
 
 
 // Eliminar una receta de favoritos
-router.delete('/:id/favoritos', async (req, res) => {
-  const { id } = req.params;
-  const { recetaId } = req.body;
+router.delete('/:id/favoritos', authMiddleware, async (req, res) => {
+    const usuarioId = req.usuario.id;
+    const { recetaId } = req.body;
 
-  try {
-      const usuario = await Usuario.findById(id);
-      if (!usuario) return res.status(404).json({ mensaje: 'Usuario no encontrado' });
+    try {
+        const usuario = await Usuario.findById(usuarioId);
+        if (!usuario) return res.status(404).json({ mensaje: 'Usuario no encontrado' });
 
-      usuario.recetasFavoritas = usuario.recetasFavoritas.filter(fav => fav.toString() !== recetaId);
-      await usuario.save();
-      res.status(200).json({ mensaje: 'Receta eliminada de favoritos' });
-  } catch (error) {
-      res.status(500).json({ mensaje: 'Error al eliminar de favoritos' });
-  }
+        const eraFavorito = usuario.recetasFavoritas.some(
+            favorito => favorito.toString() === recetaId.toString()
+        );
+
+        usuario.recetasFavoritas = usuario.recetasFavoritas.filter(
+            favorito => favorito.toString() !== recetaId.toString()
+        );
+
+        await usuario.save();
+
+        // Si realmente se quitó un favorito, eliminar sus notificaciones pendientes.
+        if (eraFavorito) {
+            try {
+                const receta = await Receta.findById(recetaId);
+
+                // No eliminar notificaciones cuando el usuario quita su propia receta.
+                if (receta && receta.usuario.toString() !== usuarioId.toString()) {
+                    await Notificacion.deleteMany({
+                        usuarioDestino: receta.usuario,
+                        usuarioEmisor: usuarioId,
+                        receta: receta._id,
+                        leida: false
+                    });
+                }
+            } catch (error) {
+                console.error('Error al eliminar la notificación del favorito:', error);
+            }
+        }
+
+        await usuario.save();
+
+        res.status(200).json({ mensaje: 'Receta eliminada de favoritos' });
+    } catch (error) {
+        res.status(500).json({ mensaje: 'Error al eliminar de favoritos' });
+    }
 });
 
 
@@ -528,39 +604,80 @@ router.post('/cambiar-contrasenia', async (req, res) => {
 
 
 
+// Obtener los datos del usuario autenticado
+router.get('/me', authMiddleware, async (req, res) => {
+    try {
+        const usuario = await Usuario.findById(req.usuario.id)
+            .select('_id nombre email imagenPerfil');
 
-router.get('/:idUsuario', async (req, res) => {
-  try {
-      const notificaciones = await Notificacion.find({ usuarioDestino: req.params.idUsuario }).sort({ fecha: -1 });
-      res.json(notificaciones);
-  } catch (error) {
-      res.status(500).json({ error: 'Error al obtener notificaciones' });
-  }
+        if (!usuario) {
+            return res.status(401).json({ mensaje: 'Usuario no encontrado.' });
+        }
+
+        res.status(200).json({ usuario });
+
+    } catch (error) {
+        console.error('Error al obtener el usuario autenticado:', error);
+        res.status(500).json({ mensaje: 'Error al obtener el usuario.' });
+    }
 });
 
 
+//Obtener notificaciones de un usuario por su ID, ordenadas por fecha descendente (las más recientes primero)
+router.get('/:idUsuario', authMiddleware, async (req, res) => {
+    try {
+        const notificaciones = await Notificacion.find({usuarioDestino: req.usuario.id}).sort({ createdAt: -1 });
+
+        res.json(notificaciones);
+    } catch (error) {
+        console.error('Error al obtener notificaciones:', error);
+        res.status(500).json({ mensaje: 'Error al obtener las notificaciones.' });
+    }
+});
 
 
-router.put('/marcarLeida/:id', async (req, res) => {
-  try {
-      await Notificacion.findByIdAndUpdate(req.params.id, { leida: true });
-      res.json({ mensaje: 'Notificación marcada como leída' });
-  } catch (error) {
-      res.status(500).json({ error: 'Error al actualizar la notificación' });
-  }
+// Marcar una notificación como leída
+router.put('/marcarLeida/:id', authMiddleware, async (req, res) => {
+    try {
+        const notificacion = await Notificacion.findOneAndUpdate({_id: req.params.id, usuarioDestino: req.usuario.id},
+            { leida: true },
+            { new: true }
+        );
+
+        if (!notificacion) {
+            return res.status(404).json({
+                mensaje: 'Notificación no encontrada.'
+            });
+        }
+
+        res.json({ mensaje: 'Notificación marcada como leída' });
+    } catch (error) {
+        console.error('Error al marcar notificación:', error);
+        res.status(500).json({
+            mensaje: 'Error al marcar la notificación como leída.'
+        });
+    }
 });
 
 
 // Eliminar una notificación por ID
-router.delete('/eliminar/:id', async (req, res) => {
-  try {
-      const { id } = req.params;
-      await Notificacion.findByIdAndDelete(id);
-      res.json({ mensaje: 'Notificación eliminada correctamente' });
-  } catch (error) {
-      console.error('Error al eliminar la notificación:', error);
-      res.status(500).json({ error: 'Hubo un problema al eliminar la notificación' });
-  }
+router.delete('/eliminar/:id', authMiddleware, async (req, res) => {
+    try {
+        const notificacion = await Notificacion.findOneAndDelete({_id: req.params.id, usuarioDestino: req.usuario.id});
+
+        if (!notificacion) {
+            return res.status(404).json({
+                mensaje: 'Notificación no encontrada.'
+            });
+        }
+
+        res.json({ mensaje: 'Notificación eliminada correctamente' });
+    } catch (error) {
+        console.error('Error al eliminar notificación:', error);
+        res.status(500).json({
+            mensaje: 'Error al eliminar la notificación.'
+        });
+    }
 });
 
 

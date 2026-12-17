@@ -142,17 +142,28 @@ const DetalleReceta = () => {
             setEsPropietario(false);
           }
 
-          //obtener valoración del usuario
-          const valoracionResponse = await axios.get(
-            `${API_BASE_URL}/api/valoraciones/${id}/usuario/${usuarioEnSesion._id}`
-          );
+          // Obtener valoración del usuario sin afectar la carga pública de la receta
+          try {
+            const valoracionResponse = await axios.get(
+              `${API_BASE_URL}/api/valoraciones/${id}/usuario`,
+              { withCredentials: true }
+            );
 
-          if (valoracionResponse.data.valoracionUsuario) {
-            setValoracionUsuario(valoracionResponse.data.valoracionUsuario);
-            setYaValorado(true);
-          } else {
+            if (valoracionResponse.data.valoracionUsuario) {
+              setValoracionUsuario(valoracionResponse.data.valoracionUsuario);
+              setYaValorado(true);
+            } else {
+              setValoracionUsuario(0);
+              setYaValorado(false);
+            }
+
+          } catch (error) {
+            console.error('Error al obtener la valoración del usuario:', error);
+
+            setValoracionUsuario(0);
             setYaValorado(false);
           }
+          
         } else {
           // 5. Guest → limpiar estados sensibles
           setEsPropietario(false);
@@ -306,9 +317,11 @@ const DetalleReceta = () => {
       }
 
       try {
-          await axios.put(`${API_BASE_URL}/api/recetas/${id}/titulo`, {
-              titulo: tituloLimpio
-          });
+          await axios.put(
+              `${API_BASE_URL}/api/recetas/${id}/titulo`,
+              { titulo: tituloLimpio },
+              { withCredentials: true }
+          );
 
           setReceta({ ...receta, titulo: tituloLimpio });
           setTituloOriginal(tituloLimpio);
@@ -433,8 +446,9 @@ const DetalleReceta = () => {
 
     try {
         await axios.put(
-            `${API_BASE_URL}/api/recetas/${id}/ingredientesCantidades`,
-            { ingredientesCantidades: ingredientesFormateados }
+          `${API_BASE_URL}/api/recetas/${id}/ingredientesCantidades`,
+          { ingredientesCantidades: ingredientesFormateados },
+          { withCredentials: true }
         );
 
         setIngredientesCantidades(ingredientesFormateados);
@@ -503,12 +517,13 @@ const DetalleReceta = () => {
         }
 
         const response = await axios.put(
-            `${API_BASE_URL}/api/recetas/${id}/pasos`,
-            {
-                pasos: pasosFormateados,
-                imagenesPasos: imagenesPasosUrls,
-                imagenesAEliminar: imagenesAEliminarFinal
-            }
+          `${API_BASE_URL}/api/recetas/${id}/pasos`,
+          {
+              pasos: pasosFormateados,
+              imagenesPasos: imagenesPasosUrls,
+              imagenesAEliminar: imagenesAEliminarFinal
+          },
+          { withCredentials: true }
         );
 
         if (response.status === 200) {
@@ -577,7 +592,8 @@ const DetalleReceta = () => {
         {
           comentario: comentarioLimpio,
           usuario: usuarioEnSesion._id
-        }
+        },
+        { withCredentials: true }
       );
 
       const comentarioPoblado = response.data.comentarioGuardado;
@@ -624,7 +640,8 @@ const DetalleReceta = () => {
           comentario: respuestaLimpia,
           usuario: usuarioEnSesion._id,
           parentCommentId: comentarioAResponder,
-        }
+        },
+        { withCredentials: true }
       );
 
       const nuevaRespuesta = response.data.comentarioGuardado;
@@ -771,7 +788,7 @@ const DetalleReceta = () => {
         {
           comentario: comentarioLimpio,
           usuario: usuarioEnSesion._id,
-        }
+        },{ withCredentials: true }
       );
 
       const comentarioActualizado = response.data.comentarioActualizado;
@@ -853,7 +870,8 @@ const DetalleReceta = () => {
         {
           comentario: comentarioLimpio,
           usuario: usuarioEnSesion._id,
-        }
+        },
+        { withCredentials: true }
       );
 
       const comentarioActualizado = response.data.comentarioActualizado;
@@ -903,7 +921,8 @@ const DetalleReceta = () => {
 
     try {
       const response = await axios.delete(
-        `${API_BASE_URL}/api/valoraciones/${id}/usuario/${usuarioEnSesion._id}`
+        `${API_BASE_URL}/api/valoraciones/${id}/usuario`,
+        { withCredentials: true }
       );
 
       setValoracionUsuario(0);
@@ -1056,11 +1075,13 @@ const DetalleReceta = () => {
     setErrorValoracion('');
 
     try {
-      const response = await axios.post(`${API_BASE_URL}/api/valoraciones`, {
-        recetaId: id,
-        usuarioId: usuarioEnSesion._id,
-        valor,
-      });
+      const response = await axios.post(`${API_BASE_URL}/api/valoraciones`,
+        {
+          recetaId: id,
+          valor,
+        },
+        { withCredentials: true }
+      );
 
       setValoracionUsuario(valor);
       setYaValorado(true);
@@ -1115,23 +1136,21 @@ const DetalleReceta = () => {
 
 
   // Función que recorre recursivamente el árbol de comentarios
-// y elimina el comentario (o respuesta/re-respuesta) cuyo _id sea el indicado.
-const eliminarComentarioEnArbol = (comentarios, idAEliminar) => {
-  return comentarios.reduce((acumulador, comentario) => {
-    // Si el comentario actual es el que hay que eliminar, lo omitimos.
-    if (comentario._id === idAEliminar) return acumulador;
-    
-    // Si tiene respuestas, las recorremos recursivamente.
-    if (comentario.respuestas && comentario.respuestas.length > 0) {
-      comentario.respuestas = eliminarComentarioEnArbol(comentario.respuestas, idAEliminar);
-    }
-    
-    acumulador.push(comentario);
-    return acumulador;
-  }, []);
-};
-
-
+  // y elimina el comentario (o respuesta/re-respuesta) cuyo _id sea el indicado.
+  const eliminarComentarioEnArbol = (comentarios, idAEliminar) => {
+    return comentarios.reduce((acumulador, comentario) => {
+      // Si el comentario actual es el que hay que eliminar, lo omitimos.
+      if (comentario._id === idAEliminar) return acumulador;
+      
+      // Si tiene respuestas, las recorremos recursivamente.
+      if (comentario.respuestas && comentario.respuestas.length > 0) {
+        comentario.respuestas = eliminarComentarioEnArbol(comentario.respuestas, idAEliminar);
+      }
+      
+      acumulador.push(comentario);
+      return acumulador;
+    }, []);
+  };
 
 
 
@@ -1142,6 +1161,7 @@ const eliminarComentarioEnArbol = (comentarios, idAEliminar) => {
         `${API_BASE_URL}/api/recetas/${id}/comentarios/${idComentario}`,
         {
           data: { usuario: usuarioEnSesion._id },
+          withCredentials: true
         }
       );
   
@@ -1201,7 +1221,7 @@ const eliminarComentarioEnArbol = (comentarios, idAEliminar) => {
       setLoading(true);
 
       await axios.delete(`${API_BASE_URL}/api/recetas/${id}`, {
-        data: { usuarioId: usuarioEnSesion._id }
+        withCredentials: true
       });
       
      // SweetAlert para éxito al eliminar
@@ -1451,9 +1471,11 @@ const eliminarComentarioEnArbol = (comentarios, idAEliminar) => {
       const nuevaUrl = subida.data.secure_url;
 
       // avisar backend que reemplace
-      await axios.put(`${API_BASE_URL}/api/recetas/${id}/imagen`, {
-        nuevaImagen: nuevaUrl
-      });
+      await axios.put(
+        `${API_BASE_URL}/api/recetas/${id}/imagen`,
+        { nuevaImagen: nuevaUrl },
+        { withCredentials: true }
+      );
 
       setReceta(prev => ({
         ...prev,

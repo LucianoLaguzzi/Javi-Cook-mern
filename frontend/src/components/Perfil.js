@@ -4,6 +4,8 @@ import axios from 'axios';
 import { Helmet } from 'react-helmet';
 import Swal from 'sweetalert2';
 import { API_BASE_URL } from '../config/api';
+import { useAuth } from '../context/AuthContext';
+
 
 
 
@@ -11,7 +13,15 @@ import { API_BASE_URL } from '../config/api';
 const Perfil = () => {
     const navigate = useNavigate();
     const location = useLocation();
-    const usuarioEnSesion = JSON.parse(localStorage.getItem('usuario'));
+    
+    const {
+        usuarioAutenticado,
+        setUsuarioAutenticado,
+        cargando,
+        cerrarSesion
+    } = useAuth();
+
+    const usuarioEnSesion = usuarioAutenticado;
 
     const [usuario, setUsuario] = useState(null);
     const [recetas, setRecetas] = useState([]);
@@ -28,34 +38,63 @@ const Perfil = () => {
     const [errorEmail, setErrorEmail] = useState('');
     const [errorImagen, setErrorImagen] = useState('');
 
+
+
     useEffect(() => {
-        if (usuarioEnSesion) {
-            setUsuario(usuarioEnSesion);
-            setNuevoNombre(usuarioEnSesion.nombre);
-            setNuevoEmail(usuarioEnSesion.email);
-            obtenerNotificaciones();
-        } else {
-            console.error('No se encontró el usuario en el almacenamiento local');
+        // Esperamos a que AuthContext termine de verificar la sesión.
+        if (cargando) return;
+
+        // Si no hay usuario autenticado, no hacemos consultas.
+        if (!usuarioEnSesion) {
+            setUsuario(null);
+            return;
         }
 
+        // Inicializamos los datos del perfil.
+        setUsuario(usuarioEnSesion);
+        setNuevoNombre(usuarioEnSesion.nombre);
+        setNuevoEmail(usuarioEnSesion.email);
+
+        // Obtenemos las notificaciones.
+        obtenerNotificaciones();
+
+        // Obtenemos las recetas del usuario.
         const obtenerRecetas = async () => {
             try {
-                const response = await axios.get(`${API_BASE_URL}/api/recetas/usuario/${usuarioEnSesion._id}`);
+                const response = await axios.get(
+                    `${API_BASE_URL}/api/recetas/usuario/${usuarioEnSesion._id}`,
+                    { withCredentials: true }
+                );
+
+                setRecetas(response.data);
+
                 setRecetas(response.data);
             } catch (error) {
                 console.error('Error al obtener las recetas del usuario:', error);
             }
         };
 
-        if (usuarioEnSesion) {
-            obtenerRecetas();
+        obtenerRecetas();
+
+    }, [cargando, usuarioEnSesion?._id]);
+
+    const handleLogout = async () => {
+        try {
+            await cerrarSesion();
+            navigate('/inicio', { replace: true });
+        } catch (error) {
+            Swal.fire(
+                'Error',
+                'No se pudo cerrar la sesión. Intentá nuevamente.',
+                'error'
+            );
         }
-    }, []);
+    };
 
 
     const obtenerNotificaciones = async () => {
         try {
-            const response = await axios.get(`${API_BASE_URL}/api/notificaciones/${usuarioEnSesion._id}`);
+            const response = await axios.get(`${API_BASE_URL}/api/notificaciones/${usuarioEnSesion._id}`,{ withCredentials: true });
             setNotificaciones(response.data);
         } catch (error) {
             console.error('Error al obtener las notificaciones:', error);
@@ -65,7 +104,7 @@ const Perfil = () => {
 
     const marcarComoLeida = async (id) => {
         try {
-            await axios.put(`${API_BASE_URL}/api/notificaciones/marcarLeida/${id}`);
+            await axios.put(`${API_BASE_URL}/api/notificaciones/marcarLeida/${id}`, {}, { withCredentials: true } );
             setNotificaciones(prev => prev.map(notif => notif._id === id ? { ...notif, leida: true } : notif));
         } catch (error) {
             console.error('Error al marcar la notificación como leída:', error);
@@ -86,7 +125,7 @@ const Perfil = () => {
         e.stopPropagation(); // Evita que se dispare el click de redirección
     
         try {
-            await axios.delete(`${API_BASE_URL}/api/notificaciones/eliminar/${id}`);
+            await axios.delete(`${API_BASE_URL}/api/notificaciones/eliminar/${id}`, { withCredentials: true } );
             setNotificaciones(prev => prev.filter(notif => notif._id !== id));
         } catch (error) {
             console.error('Error al eliminar la notificación:', error);
@@ -153,7 +192,7 @@ const Perfil = () => {
             const response = await axios.put(
                 `${API_BASE_URL}/api/usuarios/imagen-perfil/${usuario._id}`,
                 formData,
-                { headers: { 'Content-Type': 'multipart/form-data' } }
+                { headers: { 'Content-Type': 'multipart/form-data' }, withCredentials: true }
             );
 
             const usuarioActualizado = {
@@ -162,7 +201,11 @@ const Perfil = () => {
             };
 
             setUsuario(usuarioActualizado);
+            setUsuarioAutenticado(usuarioActualizado);
+
+            // Mantenemos localStorage temporalmente por compatibilidad.
             localStorage.setItem('usuario', JSON.stringify(usuarioActualizado));
+
 
             setImagenPerfil(null);
             setMostrandoBotonGuardar(false);
@@ -205,22 +248,29 @@ const Perfil = () => {
     // Función para actualizar usuario en el backend
     const actualizarUsuario = async (actualizado) => {
         try {
-            const response = await axios.put(`${API_BASE_URL}/api/usuarios/actualizarPerfil/${usuario._id}`, actualizado);
-            
-            // Actualiza el estado del usuario
+  
+            const response = await axios.put(
+                `${API_BASE_URL}/api/usuarios/actualizarPerfil/${usuario._id}`,
+                actualizado,
+                { withCredentials: true }
+            );
+
+            // Actualizamos el estado local del perfil.
             setUsuario(response.data);
-            
-            // Actualiza el usuario en el localStorage para que persista el cambio sin necesidad de recargar
+
+            // Actualizamos también el usuario del contexto global.
+            setUsuarioAutenticado(response.data);
+
+            // Mantenemos localStorage temporalmente por compatibilidad.
             localStorage.setItem('usuario', JSON.stringify(response.data));
 
             Swal.fire({
                 icon: 'success',
                 title: 'Perfil actualizado',
                 text: 'Los cambios se han guardado correctamente.',
-              });
-            
-        } catch (error) {
+            });
 
+        } catch (error) {
             throw error;
         }
     };
@@ -315,6 +365,9 @@ const Perfil = () => {
 
 
 
+    if (cargando) {
+        return <p>Verificando sesión...</p>;
+    }
     
     if (!usuarioEnSesion) {
         return (
@@ -401,10 +454,7 @@ const Perfil = () => {
                             <button
                                 className="logout-button"
                                 title="Cerrar sesión"
-                                onClick={() => {
-                                    localStorage.removeItem('usuario');
-                                    navigate('/inicio', { replace: true });
-                                }}
+                                onClick={handleLogout}
                             >
                                 <img
                                     src="../images/cubiertos-cruzados.png"

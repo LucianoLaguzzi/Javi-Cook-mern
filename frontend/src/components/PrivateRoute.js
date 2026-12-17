@@ -1,9 +1,14 @@
-import AccesoRequerido from "./AccesoRequerido";
+import { useAuth } from '../context/AuthContext';
+import AccesoRequerido from './AccesoRequerido';
 
 const PrivateRoute = ({ children }) => {
-    const usuario = localStorage.getItem("usuario");
+    const { usuarioAutenticado, cargando } = useAuth();
 
-    if (!usuario) {
+    if (cargando) {
+        return <p>Verificando sesión...</p>;
+    }
+
+    if (!usuarioAutenticado) {
         return <AccesoRequerido />;
     }
 

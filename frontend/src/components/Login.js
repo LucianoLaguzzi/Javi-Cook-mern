@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useNavigate, Link } from 'react-router-dom'; // Importar el hook useNavigate
 import '../style.css';
 import { API_BASE_URL } from '../config/api';
+import { useAuth } from '../context/AuthContext';
 
 
 
@@ -15,6 +16,8 @@ function Login() {
     const [isLoading, setIsLoading] = useState(false);
 
     const navigate = useNavigate(); // Hook para redireccionar
+
+    const { setUsuarioAutenticado } = useAuth();
     
     const handleLogin = async (e) => {
         e.preventDefault();
@@ -22,13 +25,17 @@ function Login() {
         setIsLoading(true); // Activa el estado de carga
 
         try {
-            const response = await axios.post(`${API_BASE_URL}/api/usuarios/login`, { //antes de /api va la url del backend
+            const response = await axios.post(`${API_BASE_URL}/api/usuarios/login`, {
                 nombre: usuario,
                 contrasenia
-            });         
+            }, {
+                withCredentials: true
+            });
 
             // Guarda la información del usuario en localStorage
             localStorage.setItem('usuario', JSON.stringify(response.data.usuario)); // Asumiendo que el usuario viene en la respuesta
+
+            setUsuarioAutenticado(response.data.usuario);
             
             navigate('/inicio');
 

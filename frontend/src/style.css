@@ -6686,27 +6686,6 @@ margin-left: 20px;
     opacity: 1;
 }
 
-.boton-guardar-imagen {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    margin-top: 13px;
-    padding: 9px 17px;
-    border: 0;
-    border-radius: 10px;
-    background: #ea6e12;
-    color: #fff;
-    font-family: Poppins, sans-serif;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.2s ease, transform 0.2s ease;
-}
-
-.boton-guardar-imagen:hover {
-    background: #c95708;
-    transform: translateY(-1px);
-}
 
 .perfil-acciones-imagen {
     display: flex;
@@ -10329,26 +10308,50 @@ margin-left: 20px;
     background:#43a047;
 }
 
-.acciones-imagen{
-    display:flex;
-    gap:10px;
-    margin-top:10px;
+.acciones-imagen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 13px;
 }
 
-.boton-cancelar-imagen{
-    background:#777;
-    border:none;
-    border-radius:18px;
-    color:white;
-    cursor:pointer;
-    font-size:16px;
-    padding:10px 22px;
-    transition:all .25s ease;
-    margin-bottom: 20px;
+.acciones-imagen .boton-guardar-imagen,
+.acciones-imagen .boton-cancelar-imagen {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    margin: 0;
+    padding: 9px 17px;
+    border: none;
+    border-radius: 10px;
+    color: white;
+    font-family: Poppins, sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, transform 0.2s ease;
 }
 
-.boton-cancelar-imagen:hover{
-    background:#555;
+.acciones-imagen .boton-guardar-imagen {
+    background: #ea6e12;
+}
+
+.acciones-imagen .boton-guardar-imagen:hover {
+    background: #c95708;
+    transform: translateY(-1px);
+}
+
+.acciones-imagen .boton-cancelar-imagen {
+    background: #777;
+}
+
+.acciones-imagen .boton-cancelar-imagen:hover {
+    background: #555;
+    transform: translateY(-1px);
 }
 
 .reactEasyCrop_CropArea{

@@ -7,7 +7,7 @@ import { API_BASE_URL } from "../config/api";
 
 const CrearReceta = () => {
   const navigate = useNavigate();
-  const usuario = JSON.parse(localStorage.getItem("usuario"));
+  
 
   /* ------------------ ESTADOS ------------------ */
 
@@ -258,7 +258,6 @@ const CrearReceta = () => {
             categoria,
             tiempoPreparacion,
             ingredientes,
-            usuario: usuario._id,
         };
         
         setCargandoNuevaReceta(true); // Activa el estado de carga
@@ -317,6 +316,7 @@ const CrearReceta = () => {
 
             // Enviar la receta al servidor
             const resultado = await axios.post(`${API_BASE_URL}/api/recetas`, formData, {
+                withCredentials: true,
                 headers: {
                     'Content-Type': 'multipart/form-data',
                 },

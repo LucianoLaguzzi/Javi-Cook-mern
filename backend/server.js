@@ -1,6 +1,9 @@
 import dotenv from 'dotenv';
+import cookieParser from 'cookie-parser';
+
 dotenv.config();
 console.log("Iniciando servidor...");
+
 
 
 
@@ -42,6 +45,8 @@ app.use(cors({
   ],
   credentials: true
 }));
+
+app.use(cookieParser());
 
 
 // Conexión a MongoDB

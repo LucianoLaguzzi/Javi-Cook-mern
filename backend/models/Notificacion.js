@@ -6,6 +6,16 @@ const NotificacionSchema = new mongoose.Schema({
     ref: 'Usuario',
     required: true,
   },
+  usuarioEmisor: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Usuario',
+    required: false
+  },
+  receta: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Receta',
+      required: false
+  },
   mensaje: {
     type: String,
     required: true,

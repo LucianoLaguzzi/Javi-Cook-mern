@@ -6,11 +6,14 @@ import axios from 'axios';
 import { Helmet } from 'react-helmet';
 import Swal from 'sweetalert2';
 import { API_BASE_URL } from '../config/api';
+import { useAuth } from '../context/AuthContext';
 
 
 const Inicio = () => {
     // Recupera la información del usuario del localStorage
     const usuario = JSON.parse(localStorage.getItem('usuario'));
+
+    const { cerrarSesion } = useAuth();
 
     //Estado para ver si esta logueado o pasa de una al home
     const isLogged = Boolean(usuario);
@@ -114,7 +117,7 @@ const Inicio = () => {
         // Obtener recetas favoritas del usuario
         // Verificar si hay un usuario en sesión antes de obtener favoritos
         if (usuarioEnSesion) {
-            axios.get(`${API_BASE_URL}/api/usuarios/${usuarioEnSesion._id}/favoritos`)
+            axios.get(`${API_BASE_URL}/api/usuarios/${usuarioEnSesion._id}/favoritos`, { withCredentials: true })
                 .then(response => {
                 setFavoritos(response.data.map(receta => receta._id));  // Guardar solo IDs
                 })
@@ -263,16 +266,21 @@ const Inicio = () => {
     
         if (isFavorito) {
             // Eliminar de favoritos
-            axios.delete(`${API_BASE_URL}/api/usuarios/${usuarioEnSesion._id}/favoritos`, { data: { recetaId } })
-                .then(response => {
-                    setFavoritos(prevFavoritos => prevFavoritos.filter(fav => fav !== recetaId)); // Eliminar de favoritos localmente
-                })
-                .catch(error => console.error('Error al eliminar de favoritos:', error));
+            axios.delete(`${API_BASE_URL}/api/usuarios/${usuarioEnSesion._id}/favoritos`, {
+                data: { recetaId },
+                withCredentials: true
+            })
+            .then(response => {
+                setFavoritos(prevFavoritos => prevFavoritos.filter(fav => fav !== recetaId)); 
+            })
+            .catch(error => console.error('Error al eliminar de favoritos:', error));
         } else {
             // Agregar a favoritos
-            axios.post(`${API_BASE_URL}/api/usuarios/${usuarioEnSesion._id}/favoritos`, { recetaId }) // Hacer POST para agregar a favoritos
+            axios.post(`${API_BASE_URL}/api/usuarios/${usuarioEnSesion._id}/favoritos`, // Hacer POST para agregar a favoritos
+                { recetaId },
+                { withCredentials: true }) 
                 .then(response => {
-                    setFavoritos(prevFavoritos => [...prevFavoritos, recetaId]); // Agregar a favoritos localmente
+                    setFavoritos(prevFavoritos => [...prevFavoritos, recetaId]);
                 })
                 .catch(error => console.error('Error al agregar a favoritos:', error));
         }
@@ -533,6 +541,20 @@ const Inicio = () => {
     };
 
 
+    const handleLogout = async () => {
+        try {
+            await cerrarSesion();
+            navigate('/login');
+        } catch (error) {
+            Swal.fire(
+                'Error',
+                'No se pudo cerrar la sesión. Intentá nuevamente.',
+                'error'
+            );
+        }
+    };
+
+
     
 
     const generarSlug = (texto) =>
@@ -593,10 +615,7 @@ const Inicio = () => {
                                     <button
                                         className="logout-button"
                                         title="Cerrar sesión"
-                                        onClick={() => {
-                                            localStorage.removeItem('usuario');
-                                            navigate('/login');
-                                        }}
+                                        onClick={handleLogout}
                                     >
                                         <img
                                             src="/images/cubiertos-cruzados.png"
